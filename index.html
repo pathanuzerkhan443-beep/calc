@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1720; --panel:#0b1220; --btn:#1f2937; --accent:#06b6d4; --text:#e6eef6;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(180deg,#071227 0%, #071a2a 100%); font-family:Inter,Segoe UI,Roboto,Arial;
+      color:var(--text);
+    }
+    .calculator{
+      width:340px; background:var(--panel); padding:18px; border-radius:12px;
+      box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+    }
+    .display{
+      height:64px; background:transparent; border-radius:8px; margin-bottom:12px;
+      display:flex; flex-direction:column; justify-content:center; padding:8px 12px;
+      border:1px solid rgba(255,255,255,0.04);
+    }
+    .expr{ font-size:14px; color:rgba(230,238,246,0.65); min-height:18px; word-break:break-all }
+    .result{ font-size:22px; font-weight:600; color:var(--text); text-align:right; min-height:26px }
+    .keys{ display:grid; grid-template-columns: repeat(4,1fr); gap:10px; }
+    button.key{
+      height:56px; border-radius:8px; border:0; background:var(--btn); color:var(--text);
+      font-size:18px; cursor:pointer; transition:transform .06s ease, box-shadow .06s;
+      box-shadow: inset 0 -2px 0 rgba(0,0,0,0.18);
+    }
+    button.key:active{ transform:translateY(1px); }
+    button.op{ background:linear-gradient(180deg,#0e1720,#12232a); color:var(--accent); font-weight:600; }
+    button.equal{ background:linear-gradient(90deg,#06b6d4,#0891b2); color:#042027; font-weight:700; grid-column: span 1; }
+    button.wide{ grid-column: span 2; }
+    .muted{ background:transparent; color:rgba(230,238,246,0.6); border:1px solid rgba(255,255,255,0.03); }
+    footer{ margin-top:10px; font-size:12px; color:rgba(230,238,246,0.45); text-align:center; }
+  </style>
+</head>
+<body>
+  <div class="calculator" role="application" aria-label="Calculator">
+    <div class="display" aria-live="polite">
+      <div id="expr" class="expr" aria-hidden="true"></div>
+      <div id="result" class="result">0</div>
+    </div>
+
+    <div class="keys">
+      <button class="key muted" data-action="clear">AC</button>
+      <button class="key muted" data-action="back">⌫</button>
+      <button class="key muted" data-value="%" aria-label="percent">%</button>
+      <button class="key op" data-value="/" aria-label="divide">÷</button>
+
+      <button class="key" data-value="7">7</button>
+      <button class="key" data-value="8">8</button>
+      <button class="key" data-value="9">9</button>
+      <button class="key op" data-value="*" aria-label="multiply">×</button>
+
+      <button class="key" data-value="4">4</button>
+      <button class="key" data-value="5">5</button>
+      <button class="key" data-value="6">6</button>
+      <button class="key op" data-value="-" aria-label="minus">−</button>
+
+      <button class="key" data-value="1">1</button>
+      <button class="key" data-value="2">2</button>
+      <button class="key" data-value="3">3</button>
+      <button class="key op" data-value="+" aria-label="plus">+</button>
+
+      <button class="key wide" data-value="0">0</button>
+      <button class="key" data-value=".">.</button>
+      <button class="key equal" data-action="equals">=</button>
+    </div>
+
+    <footer>Tip: You can also type on your keyboard (Enter = =, Backspace = ⌫).</footer>
+  </div>
+
+  <script>
+    (function(){
+      const exprEl = document.getElementById('expr');
+      const resultEl = document.getElementById('result');
+      const keys = document.querySelectorAll('button.key');
+
+      let expr = ''; // expression string shown above
+      let display = '0'; // result display
+
+      function updateUI(){
+        exprEl.textContent = expr;
+        resultEl.textContent = display;
+      }
+
+      function pushValue(v){
+        // Prevent multiple leading zeros
+        if (expr === '' && v === '0') {
+          expr = '0';
+          display = expr;
+          updateUI();
+          return;
+        }
+        // Replace initial 0 when entering other digits
+        if (expr === '0' && /[0-9.]/.test(v)) expr = v;
+        else expr += v;
+        display = expr;
+        updateUI();
+      }
+
+      function clearAll(){
+        expr = '';
+        display = '0';
+        updateUI();
+      }
+
+      function backspace(){
+        if (!expr) { clearAll(); return; }
+        expr = expr.slice(0, -1);
+        display = expr || '0';
+        updateUI();
+      }
+
+      function calculate(){
+        if (!expr) return;
+        try {
+          // sanitize: allow digits, operators, parentheses, decimal and spaces only
+          // but first convert ÷ and × symbols if present
+          const normalized = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g,'-').replace(/%/g, '/100');
+          if (!/^[0-9+\-*/().\s%]+$/.test(normalized.replace(/\/100/g, ''))) {
+            throw new Error('Invalid characters in expression');
+          }
+          // Use Function to evaluate (safer than eval in controlled cases). The sanitized regex above reduces risk.
+          // Evaluate with parentheses and standard operator precedence.
+          const fn = new Function('return (' + normalized + ')');
+          let res = fn();
+          if (!isFinite(res) || Number.isNaN(res)) throw new Error('Math error');
+          // Limit decimal places sensibly
+          if (!Number.isInteger(res)) res = parseFloat(res.toFixed(12)).toString();
+          display = String(res);
+          expr = display; // allow chaining calculations
+          updateUI();
+        } catch (err) {
+          display = 'Error';
+          updateUI();
+          setTimeout(() => { clearAll(); }, 900);
+        }
+      }
+
+      // Button clicks
+      keys.forEach(k => {
+        k.addEventListener('click', () => {
+          const v = k.dataset.value;
+          const action = k.dataset.action;
+          if (action === 'clear') clearAll();
+          else if (action === 'back') backspace();
+          else if (action === 'equals') calculate();
+          else if (v) {
+            // If starting after "Error" replace
+            if (display === 'Error') { clearAll(); }
+            // Avoid consecutive operators (replace previous operator if user changes it)
+            if (/[+\-*/%]/.test(v)) {
+              if (expr === '') {
+                // allow leading minus for negative numbers
+                if (v === '-') { pushValue(v); }
+              } else {
+                // if last char is operator, replace it
+                if (/[+\-*/%]$/.test(expr)) expr = expr.slice(0, -1) + v;
+                else pushValue(v);
+                updateUI();
+              }
+            } else {
+              pushValue(v);
+            }
+          }
+        });
+      });
+
+      // Keyboard support
+      window.addEventListener('keydown', (e) => {
+        const key = e.key;
+        if ((/^[0-9]$/).test(key)) pushValue(key);
+        else if (key === 'Enter' || key === '=') { e.preventDefault(); calculate(); }
+        else if (key === 'Backspace') backspace();
+        else if (key === 'Escape') clearAll();
+        else if (key === '.') pushValue('.');
+        else if (key === '+' || key === '-' || key === '*' || key === '/') {
+          pushValue(key);
+        } else if (key === '%') pushValue('%');
+        else if (key === '(' || key === ')') pushValue(key);
+      });
+
+      // Init
+      clearAll();
+    })();
+  </script>
+</body>
+</html>
